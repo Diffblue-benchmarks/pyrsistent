@@ -536,3 +536,48 @@ def test_get_bucket():
     index, bucket = PMap._get_bucket(p._buckets, 'a')
     assert bucket is not None
     assert any(k == 'a' for k, _ in bucket)
+
+
+# --- _Evolver._reallocate tests ---
+
+def test_evolver_reallocate_via_overflow():
+    # Empty pmap has 8 buckets. Adding 12 items via evolver and then a 13th
+    # triggers _reallocate (condition: 8 < 0.67 * 12 = 8.04).
+    # Keys 0 and 16 both hash to index 0 in the new 16-bucket map, exercising
+    # the collision branch (line 449) during reallocation.
+    e = pmap().evolver()
+    keys = list(range(11)) + [16]  # 12 items: 0-10 and 16
+    for k in keys:
+        e[k] = k
+    # Adding key 12 triggers reallocation of the 8-bucket evolver -> 16 buckets
+    e[12] = 12
+    result = e.persistent()
+    assert len(result) == 13
+    for k in keys:
+        assert result[k] == k
+    assert result[12] == 12
+
+
+def test_evolver_reallocate_preserves_all_entries():
+    # Verify that after reallocation, all entries are accessible and correct.
+    e = pmap().evolver()
+    for k in range(20):
+        e[k] = k * 2
+    result = e.persistent()
+    assert len(result) == 20
+    for k in range(20):
+        assert result[k] == k * 2
+
+
+def test_evolver_reallocate_no_collision_branch():
+    # With keys 0-12 (13 items) in an 8-bucket evolver, adding key 13 triggers
+    # reallocation into 16 buckets where 0-12 all hash to distinct indices,
+    # exercising the no-collision branch (line 451) exclusively.
+    e = pmap().evolver()
+    for k in range(13):
+        e[k] = k
+    e[13] = 13
+    result = e.persistent()
+    assert len(result) == 14
+    for k in range(14):
+        assert result[k] == k
