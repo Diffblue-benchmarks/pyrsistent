@@ -602,3 +602,26 @@ def test_large_vector_set_in_root():
     result = v.set(50, 9999)
     assert result[50] == 9999
     assert v[50] == 50
+
+
+def test_push_tail_descend_existing_child():
+    # Requires level > SHIFT and an existing child slot (lines 393-396).
+    # Overflow to shift=10 happens at ~1057 elements; push at ~1089 descends into root[1].
+    size = BRANCH_FACTOR * BRANCH_FACTOR + BRANCH_FACTOR + BRANCH_FACTOR + 1
+    v = pv_from(range(size))
+    assert len(v) == size
+    assert v[0] == 0
+    assert v[size - 1] == size - 1
+    # Verify elements in trie interior are intact
+    assert v[BRANCH_FACTOR * BRANCH_FACTOR] == BRANCH_FACTOR * BRANCH_FACTOR
+
+
+def test_push_tail_alloc_new_path():
+    # Requires level > SHIFT and no existing child slot (lines 398-399).
+    # Happens when the second level-1 subtree overflows and a third slot is needed (~2081 elements).
+    size = BRANCH_FACTOR * BRANCH_FACTOR * 2 + BRANCH_FACTOR + 1
+    v = pv_from(range(size))
+    assert len(v) == size
+    assert v[0] == 0
+    assert v[size - 1] == size - 1
+    assert v[BRANCH_FACTOR * BRANCH_FACTOR * 2] == BRANCH_FACTOR * BRANCH_FACTOR * 2
