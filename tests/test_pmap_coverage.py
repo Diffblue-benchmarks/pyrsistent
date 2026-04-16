@@ -581,3 +581,30 @@ def test_evolver_reallocate_no_collision_branch():
     assert len(result) == 14
     for k in range(14):
         assert result[k] == k
+
+
+def test_evolver_set_reallocation_with_existing_bucket():
+    # Trigger lines 425-426: reallocation_required=True when bucket exists
+    # but key not found. Use pre_size=2 and 4 even-keyed items so all land
+    # in the same bucket (hash(even) % 2 == 0). With 2 buckets and _size=4,
+    # reallocation_required = 2 < 0.67*4=2.68 is True. Adding key 8 (also
+    # even) hits the non-empty bucket and triggers reallocation recursion.
+    p = pmap({0: 'a', 2: 'b', 4: 'c', 6: 'd'}, pre_size=2)
+    e = p.evolver()
+    e.set(8, 'e')
+    result = e.persistent()
+    assert result[8] == 'e'
+    assert len(result) == 5
+
+
+def test_evolver_set_reallocation_with_empty_bucket():
+    # Trigger lines 434-435: reallocation_required=True when bucket is None.
+    # With pre_size=2 and 4 even-keyed items, bucket 1 (odd indices) is empty.
+    # _size=4, len(buckets)=2, so reallocation_required = 2 < 2.68 is True.
+    # Adding key 1 (odd) hits the empty bucket and triggers reallocation.
+    p = pmap({0: 'a', 2: 'b', 4: 'c', 6: 'd'}, pre_size=2)
+    e = p.evolver()
+    e.set(1, 'odd')
+    result = e.persistent()
+    assert result[1] == 'odd'
+    assert len(result) == 5
