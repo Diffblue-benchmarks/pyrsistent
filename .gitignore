@@ -17,6 +17,7 @@ README.html
 .eggs
 Pipfile*
 coverage.xml
+coverage.json
 
 # Environments
 .env
