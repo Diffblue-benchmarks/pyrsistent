@@ -4,6 +4,8 @@ memory-profiler==0.57.0
 psutil==5.7.0
 pyperform
 pytest
+pytest-cov
+pytest-mock
 Sphinx
 sphinx-rtd-theme
 tox
