@@ -754,6 +754,162 @@ class TestPMapEvolver:
         result = e.persistent()
         assert result == {'b': 2, 'c': 3, 'd': 4}
 
+    def test_evolver_reallocate_on_growth(self):
+        """Evolver._reallocate should be triggered when map grows beyond threshold."""
+        # Start with small map and add many items to trigger reallocation
+        pm = pmap()
+        e = pm.evolver()
+
+        # Add enough items to trigger reallocation (2/3 of bucket size)
+        for i in range(10):
+            e.set(f'key_{i}', i)
+
+        result = e.persistent()
+
+        # Verify all items are present after reallocation
+        for i in range(10):
+            assert result[f'key_{i}'] == i
+        assert len(result) == 10
+
+    def test_evolver_reallocate_hash_distribution(self):
+        """Evolver._reallocate should properly redistribute items based on new hash size."""
+        pm = pmap()
+        e = pm.evolver()
+
+        # Add items with specific keys to test hash redistribution
+        test_items = {'apple': 1, 'banana': 2, 'cherry': 3, 'date': 4, 'elderberry': 5}
+        for key, val in test_items.items():
+            e.set(key, val)
+
+        result = e.persistent()
+
+        # Verify all items preserved with correct values
+        for key, val in test_items.items():
+            assert result[key] == val
+
+    def test_evolver_reallocate_bucket_resizing(self):
+        """Evolver._reallocate should double the bucket size."""
+        pm = pmap()
+        e = pm.evolver()
+
+        # Store initial bucket size
+        initial_buckets = len(e._buckets_evolver)
+
+        # Add items to trigger reallocation
+        for i in range(20):
+            e.set(f'item_{i}', i * 10)
+
+        # After reallocation, bucket size should have increased
+        reallocated_buckets = len(e._buckets_evolver)
+        assert reallocated_buckets > initial_buckets
+
+    def test_evolver_reallocate_with_collisions(self):
+        """Evolver._reallocate should handle hash collisions correctly."""
+        pm = pmap()
+        e = pm.evolver()
+
+        # Create items that may have hash collisions
+        items = {str(i): i for i in range(15)}
+        for key, val in items.items():
+            e.set(key, val)
+
+        result = e.persistent()
+
+        # All items should be preserved
+        for key, val in items.items():
+            assert result[key] == val
+
+    def test_evolver_reallocate_preserves_order_independence(self):
+        """Evolver._reallocate should preserve data regardless of insertion order."""
+        # Test with one insertion order
+        pm1 = pmap()
+        e1 = pm1.evolver()
+        for i in range(12):
+            e1.set(i, i * 2)
+        result1 = e1.persistent()
+
+        # Test with different insertion order
+        pm2 = pmap()
+        e2 = pm2.evolver()
+        for i in range(12, 0, -1):
+            e2.set(i - 1, (i - 1) * 2)
+        result2 = e2.persistent()
+
+        # Both should contain the same data
+        assert result1 == result2
+
+    def test_evolver_reallocate_multiple_times(self):
+        """Evolver._reallocate should handle multiple reallocations."""
+        pm = pmap()
+        e = pm.evolver()
+
+        # Add enough items to trigger multiple reallocations
+        for i in range(50):
+            e.set(f'key_{i:03d}', i)
+
+        result = e.persistent()
+
+        # Verify all items present
+        for i in range(50):
+            assert result[f'key_{i:03d}'] == i
+        assert len(result) == 50
+
+    def test_evolver_reallocate_empty_buckets_skipped(self):
+        """Evolver._reallocate should skip empty buckets correctly."""
+        pm = pmap()
+        e = pm.evolver()
+
+        # Add some items (sparse distribution)
+        e.set('a', 1)
+        e.set('z', 26)
+        e.set('m', 13)
+
+        # Add more to trigger reallocation
+        for i in range(10):
+            e.set(f'num_{i}', i)
+
+        result = e.persistent()
+
+        # Verify sparse items still present
+        assert result['a'] == 1
+        assert result['z'] == 26
+        assert result['m'] == 13
+        for i in range(10):
+            assert result[f'num_{i}'] == i
+
+    def test_evolver_reallocate_updates_bucket_evolver(self):
+        """Evolver._reallocate should create new pvector evolver after reallocation."""
+        pm = pmap()
+        e = pm.evolver()
+
+        # Get initial buckets evolver reference
+        initial_buckets_evolver = e._buckets_evolver
+
+        # Trigger reallocation
+        for i in range(20):
+            e.set(f'key_{i}', i)
+
+        # After reallocation, should have a new buckets evolver
+        final_buckets_evolver = e._buckets_evolver
+
+        # They should be different objects (new evolver created)
+        assert initial_buckets_evolver is not final_buckets_evolver
+
+    def test_evolver_reallocate_bucket_list_length(self):
+        """Evolver._reallocate should create new_list with doubled size."""
+        pm = pmap()
+        e = pm.evolver()
+
+        # Add items to trigger reallocation
+        original_size = len(e._buckets_evolver)
+
+        for i in range(25):
+            e.set(f'key_{i}', i)
+
+        # New bucket size should be at least double the original
+        new_size = len(e._buckets_evolver)
+        assert new_size >= 2 * original_size
+
 
 class TestTurboMapping:
     """Tests for _turbo_mapping function."""
