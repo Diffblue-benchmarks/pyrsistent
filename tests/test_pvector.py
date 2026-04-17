@@ -865,6 +865,90 @@ class TestPVectorEdgeCases:
         assert not (v1 == "invalid")
 
 
+class TestPythonPVectorDoSet:
+    """Tests for PythonPVector _do_set internal method."""
+
+    def test_do_set_leaf_level_basic(self):
+        """Test _do_set at leaf level (level=0) with small vector."""
+        v1 = pvector([1, 2, 3, 4, 5])
+        result = v1.set(2, 99)
+        assert list(result) == [1, 2, 99, 4, 5]
+        assert result[2] == 99
+
+    def test_do_set_leaf_level_first_element(self):
+        """Test _do_set at leaf level for first element."""
+        v1 = pvector([10, 20, 30])
+        result = v1.set(0, 100)
+        assert list(result) == [100, 20, 30]
+        assert result[0] == 100
+
+    def test_do_set_leaf_level_last_element(self):
+        """Test _do_set at leaf level for last element in tail."""
+        v1 = pvector(list(range(40)))
+        result = v1.set(39, 999)
+        assert result[39] == 999
+        assert len(result) == 40
+
+    def test_do_set_recursive_level_one(self):
+        """Test _do_set with one level of recursion (level > 0)."""
+        # Create a large vector to trigger recursive call
+        v1 = pvector(list(range(100)))
+        result = v1.set(50, 999)
+        assert result[50] == 999
+        # Verify all other elements unchanged
+        for i in range(100):
+            if i != 50:
+                assert result[i] == i
+            else:
+                assert result[i] == 999
+
+    def test_do_set_recursive_deep_vector(self):
+        """Test _do_set with deep recursive structure."""
+        # Create a very large vector
+        v1 = pvector(list(range(1000)))
+        result = v1.set(500, 'changed')
+        assert result[500] == 'changed'
+        # Verify some other elements unchanged
+        assert result[0] == 0
+        assert result[999] == 999
+        assert result[250] == 250
+        assert result[750] == 750
+
+    def test_do_set_preserves_structure_sharing(self):
+        """Test that _do_set creates new nodes while preserving structural sharing."""
+        v1 = pvector(list(range(100)))
+        v2 = v1.set(10, 'ten')
+        v3 = v1.set(20, 'twenty')
+        # Both should be different from original
+        assert list(v2) != list(v1)
+        assert list(v3) != list(v1)
+        # But different from each other too
+        assert list(v2) != list(v3)
+        # Original unchanged
+        assert v1[10] == 10
+        assert v1[20] == 20
+
+    def test_do_set_with_different_types(self):
+        """Test _do_set with different value types."""
+        v1 = pvector([1, 2, 3, 4, 5])
+        v2 = v1.set(1, 'string')
+        assert v2[1] == 'string'
+        v3 = v2.set(2, 3.14)
+        assert v3[2] == 3.14
+        v4 = v3.set(3, None)
+        assert v4[3] is None
+
+    def test_do_set_large_vector_multiple_changes(self):
+        """Test multiple _do_set operations on large vector."""
+        v1 = pvector(list(range(200)))
+        v2 = v1.set(50, 'fifty')
+        v3 = v2.set(150, 'one-fifty')
+        v4 = v3.set(100, 'hundred')
+        assert v4[50] == 'fifty'
+        assert v4[100] == 'hundred'
+        assert v4[150] == 'one-fifty'
+
+
 class TestPVectorIntegration:
     """Integration tests combining multiple operations."""
 
