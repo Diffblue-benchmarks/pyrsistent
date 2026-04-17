@@ -730,3 +730,143 @@ class TestPythonPVectorLargeVectors:
         assert len(result) == 101
         assert result[50] == 500
         assert result[100] == 100
+
+
+class TestPushTailRecursive:
+    """Tests for PythonPVector._push_tail method recursive paths."""
+
+    def test_push_tail_recursive_existing_child(self):
+        """Test _push_tail when recursing into an existing child (lines 393-396).
+
+        This test creates a vector large enough to have multiple trie levels,
+        then continues appending to trigger recursive push into existing subtree.
+        """
+        # Create a vector with more than 32 elements to have a non-empty root
+        # After 32 elements, tail gets pushed to root, creating first level
+        # After 64 elements (2 * 32), we push another tail to existing root child
+        vec = python_pvector(range(64))
+
+        # The vector now has root with children
+        # Adding more elements will trigger _push_tail with recursive case
+        # Append elements to fill up multiple tails
+        for i in range(64, 96):
+            vec = vec.append(i)
+
+        assert len(vec) == 96
+        assert vec[0] == 0
+        assert vec[63] == 63
+        assert vec[95] == 95
+
+    def test_push_tail_recursive_with_multiple_levels(self):
+        """Test _push_tail recursive path with larger vectors.
+
+        A vector with > 1024 elements has at least 2 levels of trie structure,
+        ensuring _push_tail is called recursively.
+        """
+        # Create a vector that spans multiple trie levels
+        # This exercises the recursive _push_tail (lines 393-396)
+        vec = python_pvector(range(1100))
+
+        assert len(vec) == 1100
+        # Verify data integrity across trie levels
+        assert vec[0] == 0
+        assert vec[31] == 31  # End of first node
+        assert vec[32] == 32  # Start of second node
+        assert vec[1023] == 1023  # Around level boundary
+        assert vec[1024] == 1024  # Around level boundary
+        assert vec[1099] == 1099
+
+    def test_push_tail_new_path_creation(self):
+        """Test _push_tail when creating a new path (lines 398-399).
+
+        When the parent doesn't have a child at the required sub_index,
+        _push_tail creates a new path.
+        """
+        # Start with exactly 32 elements (one full tail pushed to root)
+        vec = python_pvector(range(32))
+        # Now append more to fill another tail
+        for i in range(32, 64):
+            vec = vec.append(i)
+
+        # At 64 elements, root should have 2 children
+        # Continue filling to trigger more structure
+        for i in range(64, 1025):
+            vec = vec.append(i)
+
+        assert len(vec) == 1025
+        # Verify correctness
+        assert vec[0] == 0
+        assert vec[1024] == 1024
+
+    def test_push_tail_boundary_at_32_elements(self):
+        """Test behavior at the 32-element boundary (BRANCH_FACTOR).
+
+        When the tail is full (32 elements), appending triggers _create_new_root
+        which calls _push_tail.
+        """
+        # Create vector with exactly 32 elements
+        vec = python_pvector(range(32))
+        assert len(vec) == 32
+
+        # Append one more to trigger tail push to root
+        vec = vec.append(32)
+        assert len(vec) == 33
+        assert vec[32] == 32
+
+        # Continue to 64 elements
+        for i in range(33, 65):
+            vec = vec.append(i)
+
+        assert len(vec) == 65
+        assert vec[64] == 64
+
+    def test_push_tail_incremental_growth_past_1024(self):
+        """Test incremental growth past 1024 elements.
+
+        At 1024 elements (32 * 32), the trie gets a new level,
+        exercising deeper _push_tail recursion.
+        """
+        # Build up incrementally around the 1024 boundary
+        vec = python_pvector(range(1020))
+
+        # Add elements one at a time around the level boundary
+        for i in range(1020, 1030):
+            vec = vec.append(i)
+            assert vec[i] == i
+
+        assert len(vec) == 1030
+        assert list(vec) == list(range(1030))
+
+    def test_push_tail_extend_large_sequence(self):
+        """Test _push_tail via extend with a large sequence.
+
+        The extend method internally uses _mutating_extend which calls
+        _mutating_insert_tail, triggering _push_tail multiple times.
+        """
+        vec = python_pvector([])
+
+        # Extend with large sequences to trigger multiple _push_tail calls
+        vec = vec.extend(range(2000))
+
+        assert len(vec) == 2000
+        assert vec[0] == 0
+        assert vec[999] == 999
+        assert vec[1999] == 1999
+
+    def test_push_tail_three_level_trie(self):
+        """Test with a vector large enough for three trie levels.
+
+        At 32^2 = 1024 elements, we need 2 levels.
+        Beyond that exercises deeper recursion in _push_tail.
+        """
+        # Create a vector that exercises 3 levels of the trie
+        # This ensures _push_tail recurses multiple times
+        vec = python_pvector(range(2048))
+
+        assert len(vec) == 2048
+        # Verify data at various positions
+        assert vec[0] == 0
+        assert vec[31] == 31
+        assert vec[1023] == 1023
+        assert vec[1024] == 1024
+        assert vec[2047] == 2047
