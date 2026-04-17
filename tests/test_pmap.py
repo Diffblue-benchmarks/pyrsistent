@@ -910,6 +910,65 @@ class TestPMapEvolver:
         new_size = len(e._buckets_evolver)
         assert new_size >= 2 * original_size
 
+    def test_evolver_set_triggers_reallocation_with_existing_bucket(self):
+        """Evolver.set() should reallocate when adding to existing bucket with low capacity."""
+        # Create an evolver with minimal initial buckets
+        pm = pmap()
+        e = pm.evolver()
+
+        # Fill enough to approach reallocation threshold (67% of bucket size)
+        # This tests line 425-426: reallocation path when bucket exists and reallocation_required is True
+        num_items = 30
+        for i in range(num_items):
+            e.set(f'item_{i}', i)
+
+        result = e.persistent()
+
+        # Verify all items are present
+        for i in range(num_items):
+            assert result[f'item_{i}'] == i
+        assert len(result) == num_items
+
+    def test_evolver_set_triggers_reallocation_with_empty_bucket(self):
+        """Evolver.set() should reallocate when bucket is empty with low capacity."""
+        # Create an evolver and add many items to trigger multiple reallocations
+        # This tests line 434-435: reallocation path when bucket is None and reallocation_required is True
+        pm = pmap()
+        e = pm.evolver()
+
+        num_items = 35
+        for i in range(num_items):
+            e.set(f'key_{i:04d}', f'value_{i}')
+
+        result = e.persistent()
+
+        # Verify all items are correctly stored
+        for i in range(num_items):
+            assert result[f'key_{i:04d}'] == f'value_{i}'
+        assert len(result) == num_items
+
+    def test_evolver_set_reallocation_recursive_call(self):
+        """Evolver.set() should handle recursive call after reallocation (lines 425-426, 434-435)."""
+        # This specifically tests the recursive call path after reallocation
+        pm = pmap()
+        e = pm.evolver()
+
+        # Add items to force reallocation and ensure the recursive set call succeeds
+        initial_bucket_size = len(e._buckets_evolver)
+
+        for i in range(40):
+            e.set(f'k_{i:03d}', i * 100)
+
+        result = e.persistent()
+        final_bucket_size = len(e._buckets_evolver)
+
+        # Verify reallocation occurred
+        assert final_bucket_size > initial_bucket_size
+
+        # Verify all values are correct after recursive calls
+        for i in range(40):
+            assert result[f'k_{i:03d}'] == i * 100
+
 
 class TestTurboMapping:
     """Tests for _turbo_mapping function."""
